@@ -158,7 +158,7 @@ private:
     } else if (c == "AT+CPIN?") {
       rx += simReady ? "\r\n+CPIN: READY\r\n\r\nOK\r\n" : "\r\n+CPIN: NOT READY\r\n\r\nOK\r\n";
     } else if (c == "AT+CGATT?") {
-      bool attached = attachAfterPolls-- <= 0 && !attachNeedsRadioRestart;
+      bool attached = attachAfterPolls-- <= 0 && !attachNeedsRadioRestart && !gnssOn;
       rx += attached ? "\r\n+CGATT: 1\r\n\r\nOK\r\n" : "\r\n+CGATT: 0\r\n\r\nOK\r\n";
     } else if (c == "AT+CFUN=1") {
       radioOn = true;
@@ -360,6 +360,21 @@ static void testRadioLeftOffIsTurnedOn() {
   CHECK(modem.connect(APN, HOST, 5683));
   CHECK(m.count("AT+CFUN=1") == 1);
   CHECK(m.count("AT+CFUN=0") == 0);
+}
+
+// Visto sul modem vero: XIAO riavviata durante la ricerca GNSS, modem con
+// radio spenta e GNSS acceso; con il GNSS acceso non si registra
+static void testInterruptedGnssSearchRecovered() {
+  FakeModem m; reset(m);
+  m.apnStored = true;
+  m.networkMode = "2";
+  m.nbBands = "3,8,20";
+  m.radioOn = false;
+  m.gnssOn = true;
+  Sim7080 modem(m, 1, HIGH);
+  CHECK(modem.connect(APN, HOST, 5683));
+  CHECK(!m.gnssOn);
+  CHECK(m.radioOn);
 }
 
 // Visto sul modem vero: il resto di una risposta arrivato in ritardo veniva
@@ -1276,6 +1291,7 @@ int main() {
   testGarbledReadDoesNotReconfigure();
   testRadioBackOnWhenConfigWriteFails();
   testRadioLeftOffIsTurnedOn();
+  testInterruptedGnssSearchRecovered();
   testLateResponseTailNotTakenForNextReply();
   testSilentModemRestartedDuringConnect();
   testNetworkModeChosenBySketch();

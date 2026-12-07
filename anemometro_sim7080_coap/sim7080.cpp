@@ -370,6 +370,9 @@ bool Sim7080::connectOnce(const char* apn, const char* host, uint16_t port, cons
   // CFUN=0 la SIM risponde ERROR e il modem non si registrerebbe mai
   if (!query("AT+CFUN?", "+CFUN: 1") && lineStartsWith("OK")) {
     Log.println("SIM7080: radio spenta, la riaccendo");
+    // Visto sul modem vero: una ricerca GNSS interrotta (XIAO riavviata) lascia
+    // acceso anche il GNSS, e con il GNSS acceso la radio non trova la rete
+    command("AT+CGNSPWR=0");
     command("AT+CFUN=1", CFUN_TIMEOUT_MS);
   }
   if (!waitSimReady(SIM_TIMEOUT_MS)) {
