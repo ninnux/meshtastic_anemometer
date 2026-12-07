@@ -4,6 +4,9 @@
 
 // Durata dell'impulso e attesa da verificare sul Hardware Design del modulo
 #define PWRKEY_PULSE_MS    1200UL
+// Visto sul modem vero: bloccato, ignora UART e impulsi brevi; tenuto premuto
+// cosi' a lungo PWRKEY lo fa ripartire (il manuale da' il reset oltre ~12,6 s)
+#define PWRKEY_RESET_MS    15000UL
 #define BOOT_TIMEOUT_MS    20000UL
 #define POWER_OFF_MS       10000UL
 #define SIM_TIMEOUT_MS     10000UL
@@ -175,14 +178,21 @@ bool Sim7080::wake() {
   // (NORMAL POWER DOWN): un secondo impulso lo riaccende subito
   if (waitAlive(BOOT_TIMEOUT_MS)) return true;
   pulsePwrkey();
+  if (waitAlive(BOOT_TIMEOUT_MS)) return true;
+  // Modem bloccato: nessuna risposta nemmeno ai due impulsi brevi
+  Log.println("SIM7080: bloccato, PWRKEY tenuto 15 s");
+  pulsePwrkey(PWRKEY_RESET_MS);
+  if (waitAlive(BOOT_TIMEOUT_MS)) return true;
+  // Se il reset l'ha lasciato spento, un impulso breve lo riaccende
+  pulsePwrkey();
   return waitAlive(BOOT_TIMEOUT_MS);
 }
 
-void Sim7080::pulsePwrkey() {
+void Sim7080::pulsePwrkey(uint32_t ms) {
   Log.println("SIM7080: impulso PWRKEY");
   pinMode(_pwrkeyPin, OUTPUT);
   digitalWrite(_pwrkeyPin, _pwrkeyActive);
-  delay(PWRKEY_PULSE_MS);
+  delay(ms);
   // Attivo basso: a riposo la linea resta flottante, mai forzata a 3.3 V
   if (_pwrkeyActive == LOW) pinMode(_pwrkeyPin, INPUT);
   else                      digitalWrite(_pwrkeyPin, LOW);

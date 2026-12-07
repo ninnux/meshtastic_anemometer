@@ -52,6 +52,7 @@ public:
   bool radioOn = true;
   bool gnssOn = false;
   bool unpowered = false;  // alimentazione staccata: non risponde a niente
+  bool hung = false;  // bloccato: ignora UART e impulsi brevi, riparte con PWRKEY tenuto a lungo
   int gnssFixAfter = 0;   // risposte senza fix prima della posizione; -1 mai
   int gnssPolls = 0;
   // Errore stimato dei fix successivi (l'ultimo si ripete); la latitudine dice quale e' stato preso
@@ -122,7 +123,7 @@ private:
     std::string c = cmd;
     cmd.clear();
     if (offAt && fakeMillis >= offAt) { offAt = 0; powered = false; pdpActive = false; }
-    if (unpowered || !powered || inPsm || fakeMillis < bootAt) return;
+    if (unpowered || hung || !powered || inPsm || fakeMillis < bootAt) return;
     if (!muteAt.empty() && c.rfind(muteAt, 0) == 0) { muteAt.clear(); muted = true; }
     if (muted) return;
     if (ignoreCommands > 0) { ignoreCommands--; return; }
@@ -269,10 +270,17 @@ void delay(uint32_t ms) {
   }
 }
 
+static uint32_t pwrkeyPressedAt = 0;
+
 void digitalWrite(int, int level) {
   if (level == HIGH && pwrkeyLevel == LOW) {
     pwrkeyPulses++;
-    if (activeModem) activeModem->togglePower();
+    pwrkeyPressedAt = fakeMillis;
+    if (activeModem && !activeModem->hung) activeModem->togglePower();
+  }
+  if (level == LOW && pwrkeyLevel == HIGH && activeModem && activeModem->hung &&
+      fakeMillis - pwrkeyPressedAt >= 12600) {
+    activeModem->hung = false;  // reset: riparte acceso
   }
   pwrkeyLevel = level;
 }
@@ -516,7 +524,7 @@ static void testModemDead() {
   Sim7080 modem(m, 1, HIGH);
   CHECK(!modem.connect(APN, HOST, 5683));
   CHECK(!modem.connected());
-  CHECK(fakeMillis < 60000);
+  CHECK(fakeMillis < 150000);  // resta sotto il limite del watchdog sul ciclo
 }
 
 static void testSimNotReady() {
@@ -679,6 +687,17 @@ static void testSilentModemPulsedBackOn() {
   CHECK(modem.connect(APN, HOST, 5683));
   CHECK(pwrkeyPulses == 2);
   CHECK(m.powered);
+}
+
+// Visto sul modem vero: bloccato per ore, sordo a UART e impulsi brevi,
+// ripartito tenendo premuto PWRKEY 15 s
+static void testHungModemResetByLongPulse() {
+  FakeModem m; reset(m);
+  m.hung = true;
+  Sim7080 modem(m, 1, HIGH);
+  CHECK(modem.connect(APN, HOST, 5683));
+  CHECK(pwrkeyPulses == 3);
+  CHECK(!m.hung);
 }
 
 // Il contatore dello sketch parte da millis() e supera presto 9999
@@ -1155,7 +1174,7 @@ static void testTimeoutAcrossTickWrap() {
   activeModem = nullptr;
   CHECK(!modem.connect(APN, HOST, 5683));
   uint32_t waited = fakeMillis - start;
-  CHECK(waited >= 40000 && waited < 50000);  // due attese di avvio da 20 s, non zero
+  CHECK(waited >= 95000 && waited < 110000);  // quattro attese di avvio da 20 s e il reset da 15 s, non zero
 }
 
 static void testSyncTime() {
@@ -1284,6 +1303,7 @@ int main() {
   testRaiRefusedStillSends();
   testSlowModemNotPulsed();
   testSilentModemPulsedBackOn();
+  testHungModemResetByLongPulse();
   testMessageIdWrapsBelowModemLimit();
   testPowerOffThenOnAgain();
   testPowerOffFallsBackToPwrkey();

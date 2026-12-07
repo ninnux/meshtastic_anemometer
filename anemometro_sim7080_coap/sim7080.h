@@ -45,7 +45,7 @@ public:
   void powerOff();
 
 private:
-  void pulsePwrkey();
+  void pulsePwrkey(uint32_t ms = 1200);
   void handleUrc();
   void flushInput();
   void sendCmd(const char* cmd);
