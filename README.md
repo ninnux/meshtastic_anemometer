@@ -439,7 +439,7 @@ Lo stesso schema vale per il firmware e per il convertitore `sim7080_serial_brid
 | `MODEM_PWRKEY_ACTIVE` | `HIGH` | `HIGH` con transistor sulla scheda del modem, `LOW` se PWRKEY è collegato direttamente |
 | `VaneOffset` | `0` | Offset in gradi per allineare la banderuola al nord |
 
-Nel driver `sim7080.cpp` si trovano i valori PSM richiesti alla rete (`PSM_PERIODIC_TAU`, `PSM_ACTIVE_TIME`) e la durata dell'impulso (`PWRKEY_PULSE_MS`).
+Nel driver `sim7080.cpp` si trovano i valori PSM richiesti alla rete (`PSM_PERIODIC_TAU`, `PSM_ACTIVE_TIME`) e la durata degli impulsi (`PWRKEY_PULSE_MS`, e `PWRKEY_RESET_MS` per il modem bloccato).
 
 #### Ciclo di invio e risparmio energetico (PSM)
 
@@ -447,7 +447,7 @@ Il modem non si spegne tra un invio e l'altro: resta registrato in rete e dorme 
 
 A ogni invio il firmware:
 
-1. apre la UART e sveglia il modem con un impulso su PWRKEY, ma solo se non risponde a tre `AT` consecutivi, perché un impulso a modem acceso lo spegnerebbe;
+1. apre la UART e sveglia il modem con un impulso su PWRKEY, ma solo se non risponde a tre `AT` consecutivi, perché un impulso a modem acceso lo spegnerebbe (se resta muto, vedi **Modem bloccato** più sotto);
 2. controlla SIM, registrazione (`AT+CGATT?`) e PDP (`AT+CNACT`), e riattiva quello che manca;
 3. inizializza il client CoAP con `AT+CCOAPINIT` e `AT+CCOAPURL`;
 4. compone il pacchetto con `AT+CCOAPPARA`, con il payload in esadecimale perché le virgolette del JSON chiuderebbero la stringa del comando, e lo invia con `AT+CCOAPACTION`;
@@ -462,6 +462,8 @@ Altri dettagli:
 - **Risveglio:** nelle prove la connessione è pronta circa 10 s dopo l'impulso. Dopo il PSM `AT+CGATT?` può riportare `1` prima che la radio sia pronta, quindi il firmware ripete `AT+CNACT` finché la connessione non è attiva.
 - **Quando dorme:** il modem entra in PSM solo dopo che la rete ha rilasciato la connessione e l'active time è scaduto. Prima dell'invio il firmware manda `AT+CRAI` per chiedere un rilascio rapido, che il manuale prevede solo per NB-IoT.
 - **Errori:** il modem non viene mai spento. Se la rete c'è ma l'invio fallisce, il firmware si ricollega e rimanda subito lo stesso dato, una volta sola. Se un ciclo fallisce resta in standby e il ciclo successivo riprova. Se dopo 90 s non trova la rete, la radio viene riavviata con `AT+CFUN=0` e `AT+CFUN=1` e la ricerca riparte da capo.
+- **Modem bloccato:** se il modem non risponde ad `AT` nemmeno dopo due impulsi su PWRKEY, il firmware tiene premuto PWRKEY per 15 s, che lo resetta, e se resta spento dà un ultimo impulso breve per riaccenderlo. Visto sul modem vero dopo circa 52 ore di invii regolari: alimentato (LED rosso acceso), ma con il LED net spento, nessun byte sulla UART e nessuna reazione agli impulsi da 1,2 s. Con PWRKEY premuto 15 s ha risposto subito e ha inviato. Nel caso peggiore il risveglio dura circa 100 s.
+- **Radio e GNSS lasciati accesi:** se la XIAO si riavvia durante la ricerca GNSS (per esempio caricando il firmware), il modem resta con la radio spenta (`AT+CFUN=0`) e il GNSS acceso. Quando trova la radio spenta, il firmware spegne il GNSS (`AT+CGNSPWR=0`) e poi riaccende la radio. Senza questo passo, con il GNSS acceso la radio non trovava la rete (`+CSQ: 99,99`) fino alla ricerca GNSS successiva.
 - **Watchdog:** se un ciclo del modem dura più di 10 minuti, o il campionamento si ferma, la XIAO si riavvia. All'avvio il monitor seriale lo segnala.
 - **Campionamento:** il modem gira in un task FreeRTOS separato, quindi i comandi AT non interrompono le letture.
 - **Dati persi:** non c'è un buffer. Se la rete manca o il modem è occupato, in coda resta solo l'ultimo report e gli altri vanno persi; ogni report perso vale 5 minuti di dati.
