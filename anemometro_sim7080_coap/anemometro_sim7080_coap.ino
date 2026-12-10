@@ -19,10 +19,10 @@
 // ── Pin ──────────────────────────────────────────────────────
 #define WindSensorPin  2
 #define WindVanePin    A3
-// D8 alimenta il potenziometro solo durante la lettura: acceso sempre consumerebbe
-// 3,3 V / 20 kOhm = 165 uA, circa 4 mAh al giorno
+// Banderuola con sensore magnetico AS5600: OUT su A3, uscita analogica 0-100% di VCC.
+// D8 alimenta l'AS5600 solo durante la lettura: acceso sempre assorbirebbe 6,5 mA
 #define VanePowerPin   D8
-#define VaneSettleUs   200  // il cursore arriva a 5 kOhm di impedenza: margine ampio
+#define VaneSettleMs   12   // l'AS5600 da' un valore valido 10 ms dopo l'accensione
 #define VaneOffset     0
 // Magneti sulle coppe: ogni giro chiude il reed una volta per magnete
 #define PulsesPerRotation 2
@@ -110,7 +110,6 @@ uint32_t LastSampleTick = 0;
 float WindDirSinSum     = 0.0f;
 float WindDirCosSum     = 0.0f;
 int   vaneValue         = 0;
-bool  vaneDeadZone      = false;  // cursore nella zona morta del potenziometro
 int   windDirection     = 0;
 int   windCalDirection  = 0;
 char  windCompassDirection[4] = "N";
@@ -265,7 +264,7 @@ void loop() {
   Log.print(" Max (kn): ");       Log.print(WindSpeedMax);
   Log.print(" | Dir: ");          Log.print(windCalDirection);
   Log.print("° (");               Log.print(windCompassDirection);
-  Log.println(vaneDeadZone ? ") zona morta" : ")");
+  Log.println(")");
 
   // ── Aggiorna BLE ──────────────────────────────────────────
   if (IsBLEUpdateRequired) {
@@ -575,24 +574,14 @@ void getWindDirection() {
   vaneValue        = dummyVane(xTaskGetTickCount());
 #else
   digitalWrite(VanePowerPin, HIGH);
-  delayMicroseconds(VaneSettleUs);
+  delay(VaneSettleMs);  // delay() addormenta la CPU, delayMicroseconds() no
   analogRead(WindVanePin);  // la prima conversione dopo l'accensione si scarta
   vaneValue        = analogRead(WindVanePin);
-  // Il potenziometro a rotazione continua ha una zona morta vicino al nord, dove il
-  // cursore non tocca la pista: A3 non e' a 0 V ma sale con D8 (visto: 77° fissi).
-  // Con il pull-down interno (circa 13 kOhm) sulla pista la lettura cala al massimo
-  // del 28% (cursore a 5 kOhm), nella zona morta crolla: allora la direzione e' il nord.
-  pinMode(WindVanePin, INPUT_PULLDOWN);
-  delayMicroseconds(VaneSettleUs);
-  int pulledDown   = analogRead(WindVanePin);
-  pinMode(WindVanePin, INPUT);
   digitalWrite(VanePowerPin, LOW);
-  vaneDeadZone     = pulledDown * 2 < vaneValue;
-  if (vaneDeadZone) vaneValue = 0;
 #endif
-  // Scala invertita: con questo potenziometro la tensione scende girando in
-  // senso orario, mentre l'angolo deve crescere
-  windDirection    = map(vaneValue, 0, 1023, 360, 0);
+  // Con DIR a GND l'angolo cresce girando in senso orario visto dal lato del
+  // magnete. Se la direzione gira al contrario, sposta DIR su VCC.
+  windDirection    = map(vaneValue, 0, 1023, 0, 360);
   windCalDirection = windDirection + VaneOffset;
 
   if (windCalDirection > 360) windCalDirection -= 360;

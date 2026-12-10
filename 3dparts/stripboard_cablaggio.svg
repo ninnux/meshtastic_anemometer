@@ -658,11 +658,11 @@
 <line x1="120" y1="300" x2="120" y2="470" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
 <line x1="120" y1="300" x2="120" y2="470" stroke="#16a085" stroke-width="3" stroke-linecap="round"/>
 <circle cx="120" cy="300" r="3" fill="#16a085" stroke="#fff" stroke-width="1"/>
-<text transform="translate(124,476) rotate(90)" font-size="10" fill="#222" text-anchor="start">cursore banderuola (A3)</text>
+<text transform="translate(124,476) rotate(90)" font-size="10" fill="#222" text-anchor="start">OUT AS5600 (A3)</text>
 <line x1="160" y1="100" x2="160" y2="-10" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
 <line x1="160" y1="100" x2="160" y2="-10" stroke="#e67e22" stroke-width="3" stroke-linecap="round"/>
 <circle cx="160" cy="100" r="3" fill="#e67e22" stroke="#fff" stroke-width="1"/>
-<text transform="translate(164,-16) rotate(-90)" font-size="10" fill="#222" text-anchor="start">+ banderuola (D8)</text>
+<text transform="translate(164,-16) rotate(-90)" font-size="10" fill="#222" text-anchor="start">VCC AS5600 (D8)</text>
 <line x1="60" y1="360" x2="60" y2="470" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
 <line x1="60" y1="360" x2="60" y2="470" stroke="#111" stroke-width="3" stroke-linecap="round"/>
 <circle cx="60" cy="360" r="3" fill="#111" stroke="#fff" stroke-width="1"/>
@@ -670,7 +670,7 @@
 <line x1="80" y1="360" x2="80" y2="470" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
 <line x1="80" y1="360" x2="80" y2="470" stroke="#111" stroke-width="3" stroke-linecap="round"/>
 <circle cx="80" cy="360" r="3" fill="#111" stroke="#fff" stroke-width="1"/>
-<text transform="translate(84,476) rotate(90)" font-size="10" fill="#222" text-anchor="start">− banderuola</text>
+<text transform="translate(84,476) rotate(90)" font-size="10" fill="#222" text-anchor="start">GND + DIR AS5600</text>
 <rect x="230" y="26" width="260" height="304" rx="6" fill="#9fb3c8" fill-opacity="0.22" stroke="#1f3a5a" stroke-width="2" stroke-dasharray="7 5"/>
 <text x="360" y="20" font-size="10" font-weight="bold" fill="#1f3a5a" text-anchor="middle">ingombro modem SIM7080G (sopra la basetta, indicativo)</text>
 <rect x="291" y="311" width="138" height="18" rx="3" fill="#111"/>
@@ -770,4 +770,6 @@
 <text x="90" y="1112" font-size="10" fill="#333">solo ponticelli bassi e appoggiati alla basetta: niente componenti alti nelle colonne 10–22</text>
 <text x="30" y="1130" font-size="10" font-weight="bold" fill="#222">Fili</text>
 <text x="90" y="1130" font-size="10" fill="#333">ponticelli isolati, sopra i fori senza toccarli; nessuno passa sotto la strip del modem</text>
+<text x="30" y="1148" font-size="10" font-weight="bold" fill="#222">AS5600</text>
+<text x="90" y="1148" font-size="10" fill="#333">banderuola: VCC ← D8 (J6), OUT → A3 (B4), GND (A2); DIR a GND sul sensore; a 3,3 V unire VDD5V e VDD3V3</text>
 </svg>
