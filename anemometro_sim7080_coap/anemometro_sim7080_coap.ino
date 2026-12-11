@@ -10,6 +10,9 @@
 #include <InternalFileSystem.h>
 #include <bluefruit.h>
 #include <math.h>
+#ifdef VANE_I2C_PROBE
+#include <Wire.h>
+#endif
 #include "secrets.h"  // creato da secrets.example.h, non e' nel repository
 #include "log_serial.h"
 #include "sim7080.h"
@@ -23,6 +26,11 @@
 // D8 alimenta l'AS5600 solo durante la lettura: acceso sempre assorbirebbe 6,5 mA
 #define VanePowerPin   D8
 #define VaneSettleMs   12   // l'AS5600 da' un valore valido 10 ms dopo l'accensione
+// OUT arriva al massimo alla tensione di D8 (circa 3,1 V a 6,5 mA), ma A3 e' letto
+// riferito ai 3,3 V della XIAO: 359° corrispondono a circa 962, non a 1023
+// 962 misurato sulla XIAO di prova alimentata via USB: da ricalibrare sulla stazione
+// con VANE_PROBE (massimo di "A3 normale" poco prima del salto a 0)
+#define VaneFullScale  962
 #define VaneOffset     0
 // Magneti sulle coppe: ogni giro chiude il reed una volta per magnete
 #define PulsesPerRotation 2
@@ -41,7 +49,8 @@
 // ── CoAP ─────────────────────────────────────────────────────
 #define COAP_SERVER_IP   "anemometro.ninux.org"  // server con il ricevitore
 #define COAP_SERVER_PORT 5683
-#define NODE_NAME        "first_anemometer"
+#define NODE_NAME        "as5600_test"
+#define NODE_KEY         STATION_KEY_AS5600_TEST  // in secrets.h
 #define COAP_PATH        "wind"
 #define COAP_CONFIRMABLE false  // true: rileva anche un server spento, con piu' traffico
 #define COAP_CONTENT_FORMAT_JSON 50
@@ -394,7 +403,7 @@ bool sendReport(const WindReport& report) {
 
   char payload[160];
   if (!formatSignedWindPayload(payload, sizeof(payload), NODE_NAME, report,
-                               windClock.timestamp(report.closedTick), STATION_KEY,
+                               windClock.timestamp(report.closedTick), NODE_KEY,
                                gnssPending ? &gnssPosition : nullptr)) {
     Log.println("Report troppo lungo");
     return false;
@@ -577,11 +586,50 @@ void getWindDirection() {
   delay(VaneSettleMs);  // delay() addormenta la CPU, delayMicroseconds() no
   analogRead(WindVanePin);  // la prima conversione dopo l'accensione si scarta
   vaneValue        = analogRead(WindVanePin);
+#ifdef VANE_I2C_PROBE  // prova: legge l'AS5600 in I2C (SDA D4, SCL D5, indirizzo 0x36)
+  {
+    static bool wireOn = false;
+    if (!wireOn) { Wire.begin(); wireOn = true; }
+    auto rd = [](uint8_t reg, uint8_t n, uint8_t *buf) -> bool {
+      Wire.beginTransmission(0x36); Wire.write(reg);
+      if (Wire.endTransmission(false) != 0) return false;
+      if (Wire.requestFrom((uint8_t)0x36, n) != n) return false;
+      for (uint8_t i = 0; i < n; i++) buf[i] = Wire.read();
+      return true;
+    };
+    uint8_t zmco, conf[2], st, raw[2], agc, mag[2];
+    if (!rd(0x00, 1, &zmco)) {
+      Log.println("I2C: AS5600 non risponde");
+    } else {
+      rd(0x07, 2, conf); rd(0x0B, 1, &st); rd(0x0C, 2, raw); rd(0x1A, 1, &agc); rd(0x1B, 2, mag);
+      int rawAngle = ((raw[0] & 0x0F) << 8) | raw[1];
+      Log.print("I2C: ZMCO "); Log.print(zmco & 3);
+      Log.print(" OUTS "); Log.print((conf[1] >> 4) & 3);
+      Log.print(" PM "); Log.print(conf[1] & 3);
+      Log.print(" | magnete "); Log.print((st & 0x20) ? "presente" : "ASSENTE");
+      if (st & 0x10) Log.print(" DEBOLE");
+      if (st & 0x08) Log.print(" FORTE");
+      Log.print(" AGC "); Log.print(agc);
+      Log.print(" campo "); Log.print(((mag[0] & 0x0F) << 8) | mag[1]);
+      Log.print(" | angolo "); Log.print(rawAngle * 360.0f / 4096.0f, 1);
+      Log.print(" | A3 "); Log.println(vaneValue);
+    }
+  }
+#endif
+#ifdef VANE_PROBE  // prova: OUT e' pilotato? con i pull interni (~13 kOhm) non deve cambiare
+  pinMode(WindVanePin, INPUT_PULLDOWN); delay(2); int vaneDown = analogRead(WindVanePin);
+  pinMode(WindVanePin, INPUT_PULLUP);   delay(2); int vaneUp   = analogRead(WindVanePin);
+  pinMode(WindVanePin, INPUT);
+  Log.print("A3 normale "); Log.print(vaneValue); Log.print(" pull-down "); Log.print(vaneDown);
+  Log.print(" pull-up "); Log.println(vaneUp);
+#endif
+#ifndef VANE_ALWAYS_ON  // prova: AS5600 sempre alimentato, per misurare OUT col tester
   digitalWrite(VanePowerPin, LOW);
+#endif
 #endif
   // Con DIR a GND l'angolo cresce girando in senso orario visto dal lato del
   // magnete. Se la direzione gira al contrario, sposta DIR su VCC.
-  windDirection    = map(vaneValue, 0, 1023, 0, 360);
+  windDirection    = map(min(vaneValue, VaneFullScale), 0, VaneFullScale, 0, 360);
   windCalDirection = windDirection + VaneOffset;
 
   if (windCalDirection > 360) windCalDirection -= 360;
