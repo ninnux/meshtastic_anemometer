@@ -49,8 +49,8 @@
 // ── CoAP ─────────────────────────────────────────────────────
 #define COAP_SERVER_IP   "anemometro.ninux.org"  // server con il ricevitore
 #define COAP_SERVER_PORT 5683
-#define NODE_NAME        "as5600_test"
-#define NODE_KEY         STATION_KEY_AS5600_TEST  // in secrets.h
+#define NODE_NAME        "first_anemometer"
+#define NODE_KEY         STATION_KEY              // in secrets.h
 #define COAP_PATH        "wind"
 #define COAP_CONFIRMABLE false  // true: rileva anche un server spento, con piu' traffico
 #define COAP_CONTENT_FORMAT_JSON 50
